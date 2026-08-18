@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Cuenta atrás</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#172033;--muted:#6b7280;--line:#e5e7eb;--accent:#22c55e;--track:#e5e7eb}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text)}
+.app{width:min(94vw,520px);padding:20px}
+.card{background:var(--card);border-radius:26px;padding:24px;box-shadow:0 10px 35px rgba(0,0,0,.08)}
+h1{margin:0 0 5px;font-size:28px}.muted{color:var(--muted)}
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:20px 0 16px}
+.field{text-align:center}.field input{width:100%;font-size:22px;text-align:center;padding:12px 5px;border:1px solid var(--line);border-radius:13px;background:transparent;color:var(--text)}
+.field label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
+.clock{position:relative;width:min(78vw,340px);aspect-ratio:1;margin:22px auto}
+svg{width:100%;height:100%;transform:rotate(-90deg)}
+.track,.progress{fill:none;stroke-width:18}.track{stroke:var(--track)}.progress{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset .6s linear}
+.center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:35px}
+.time{font-size:clamp(32px,10vw,54px);font-weight:800;letter-spacing:-2px}.label{font-size:13px;color:var(--muted);margin-top:6px}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+button{border:0;border-radius:14px;padding:14px;font-size:16px;font-weight:750;cursor:pointer}
+.primary{background:#111827;color:#fff}.secondary{background:#eef1f4;color:#374151}
+.finished{animation:pulse 1s ease-in-out 3}
+@keyframes pulse{50%{transform:scale(1.025)}}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--text:#f0f3f6;--muted:#8b949e;--line:#30363d;--track:#2b3139}.primary{background:#f0f3f6;color:#111827}.secondary{background:#252b33;color:#e5e7eb}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="card" id="card">
+  <h1>⏳ Cuenta atrás</h1>
+  <div class="muted">Configura el tiempo y pulsa iniciar.</div>
+  <div class="inputs">
+   <div class="field"><input id="days" type="number" min="0" value="0"><label>DÍAS</label></div>
+   <div class="field"><input id="hours" type="number" min="0" value="0"><label>HORAS</label></div>
+   <div class="field"><input id="minutes" type="number" min="0" value="10"><label>MINUTOS</label></div>
+  </div>
+  <div class="clock">
+   <svg viewBox="0 0 240 240">
+    <circle class="track" cx="120" cy="120" r="100"/>
+    <circle class="progress" id="ring" cx="120" cy="120" r="100"/>
+   </svg>
+   <div class="center"><div class="time" id="time">00:10:00</div><div class="label" id="status">Preparado</div></div>
+  </div>
+  <div class="buttons">
+   <button class="primary" id="start">Iniciar</button>
+   <button class="secondary" id="reset">Reiniciar</button>
+  </div>
+ </div>
+</div>
+<script>
+const C=2*Math.PI*100, ring=document.getElementById('ring');
+ring.style.strokeDasharray=C; ring.style.strokeDashoffset=0;
+let end=null,total=0,tick=null,pausedLeft=null,running=false;
+const $=id=>document.getElementById(id);
+function format(ms){
+ let s=Math.max(0,Math.ceil(ms/1000)),d=Math.floor(s/86400);s%=86400;
+ let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60),sec=s%60;
+ return d>0?`${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:
+ `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+function configured(){
+ return ((+$('days').value||0)*86400+(+$('hours').value||0)*3600+(+$('minutes').value||0)*60)*1000;
+}
+function draw(left){
+ $('time').textContent=format(left);
+ let frac=total?Math.max(0,Math.min(1,left/total)):1;
+ ring.style.strokeDashoffset=C*(1-frac);
+}
+function update(){
+ let left=end-Date.now();
+ if(left<=0){left=0;clearInterval(tick);running=false;pausedLeft=null;$('start').textContent='Iniciar';$('status').textContent='¡Tiempo cumplido!';$('card').classList.add('finished')}
+ draw(left);
+}
+function startPause(){
+ if(running){
+   pausedLeft=Math.max(0,end-Date.now());clearInterval(tick);running=false;$('start').textContent='Continuar';$('status').textContent='Pausado';return;
+ }
+ let left=pausedLeft!==null?pausedLeft:configured();
+ if(left<=0)return;
+ if(pausedLeft===null)total=left;
+ end=Date.now()+left;pausedLeft=null;running=true;$('start').textContent='Pausar';$('status').textContent='En marcha';$('card').classList.remove('finished');
+ update();tick=setInterval(update,250);
+}
+function reset(){
+ clearInterval(tick);running=false;pausedLeft=null;end=null;total=configured();$('start').textContent='Iniciar';$('status').textContent='Preparado';$('card').classList.remove('finished');draw(total);
+}
+['days','hours','minutes'].forEach(id=>$(id).addEventListener('input',()=>{if(!running)reset()}));
+$('start').onclick=startPause;$('reset').onclick=reset;reset();
+</script>
+</body>
+</html>

@@ -70,26 +70,43 @@ function draw(left){
  let frac=total?Math.max(0,Math.min(1,left/total)):1;
  ring.style.strokeDashoffset=C*(1-frac);
 }
+function saveState(){
+ const state={end,total,pausedLeft,running};
+ localStorage.setItem('cuenta_atras_v1',JSON.stringify(state));
+}
 function update(){
  let left=end-Date.now();
  if(left<=0){left=0;clearInterval(tick);running=false;pausedLeft=null;$('start').textContent='Iniciar';$('status').textContent='¡Tiempo cumplido!';$('card').classList.add('finished')}
- draw(left);
+ draw(left);saveState();
 }
 function startPause(){
  if(running){
-   pausedLeft=Math.max(0,end-Date.now());clearInterval(tick);running=false;$('start').textContent='Continuar';$('status').textContent='Pausado';return;
+   pausedLeft=Math.max(0,end-Date.now());clearInterval(tick);running=false;$('start').textContent='Continuar';$('status').textContent='Pausado';saveState();return;
  }
  let left=pausedLeft!==null?pausedLeft:configured();
  if(left<=0)return;
  if(pausedLeft===null)total=left;
  end=Date.now()+left;pausedLeft=null;running=true;$('start').textContent='Pausar';$('status').textContent='En marcha';$('card').classList.remove('finished');
- update();tick=setInterval(update,250);
+ update();saveState();tick=setInterval(update,250);
 }
 function reset(){
- clearInterval(tick);running=false;pausedLeft=null;end=null;total=configured();$('start').textContent='Iniciar';$('status').textContent='Preparado';$('card').classList.remove('finished');draw(total);
+ clearInterval(tick);running=false;pausedLeft=null;end=null;total=configured();$('start').textContent='Iniciar';$('status').textContent='Preparado';$('card').classList.remove('finished');draw(total);localStorage.removeItem('cuenta_atras_v1');
 }
 ['days','hours','minutes'].forEach(id=>$(id).addEventListener('input',()=>{if(!running)reset()}));
-$('start').onclick=startPause;$('reset').onclick=reset;reset();
+$('start').onclick=startPause;$('reset').onclick=reset;
+(function restore(){
+ const raw=localStorage.getItem('cuenta_atras_v1');
+ if(!raw){reset();return}
+ try{
+   const s=JSON.parse(raw); end=s.end; total=s.total||0; pausedLeft=s.pausedLeft; running=!!s.running;
+   if(running && end){
+     $('start').textContent='Pausar';$('status').textContent='En marcha';
+     update(); if(end>Date.now()) tick=setInterval(update,250);
+   }else if(pausedLeft!==null && pausedLeft!==undefined){
+     running=false;$('start').textContent='Continuar';$('status').textContent='Pausado';draw(pausedLeft);
+   }else reset();
+ }catch(e){reset()}
+})();
 </script>
 </body>
 </html>
